@@ -1,7 +1,10 @@
 package lms.ui;
 
-import lms.Model.*;
-import lms.Service.Library;
+import lms.Model.LibraryItem;
+import lms.Model.Member;
+import lms.Service.LibraryController;
+import lms.exception.ItemNotAvailableException;
+import lms.exception.MemberNotFoundException;
 
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
@@ -10,13 +13,23 @@ import java.awt.*;
 
 public class MainFrame extends JFrame {
 
-    private Library library;
+    private final LibraryController controller;
+
     private DefaultTableModel tableModel;
     private JTable itemTable;
 
-    public MainFrame(Library library) {
+    private JComboBox<String> typeBox;
+    private JComboBox<String> memberBox;
 
-        this.library = library;
+    private JTextField idField;
+    private JTextField titleField;
+    private JTextField detailField;
+
+    private JLabel statusLabel;
+
+    public MainFrame(LibraryController controller) {
+
+        this.controller = controller;
 
         setTitle("Library Management System");
         setSize(820, 460);
@@ -25,35 +38,48 @@ public class MainFrame extends JFrame {
 
         setLayout(new BorderLayout(10, 10));
 
-        // NORTH - heading
+        ((JPanel) getContentPane()).setBorder(
+                new EmptyBorder(10, 10, 10, 10));
+
+        // NORTH
         JLabel heading = new JLabel("Library Management System");
         heading.setFont(new Font("Arial", Font.BOLD, 20));
         heading.setHorizontalAlignment(JLabel.CENTER);
 
         add(heading, BorderLayout.NORTH);
 
-        // CENTER - item table
-        String[] columns = {"ID", "Title", "Type", "Detail", "Status"};
+        // CENTER
+        String[] columns = {
+                "ID", "Title", "Type", "Detail", "Status"
+        };
 
-        tableModel = new DefaultTableModel(columns, 0);
+        tableModel = new DefaultTableModel(columns, 0) {
+            @Override
+            public boolean isCellEditable(int row, int column) {
+                return false;
+            }
+        };
+
         itemTable = new JTable(tableModel);
+        itemTable.setSelectionMode(
+                ListSelectionModel.SINGLE_SELECTION);
 
         JScrollPane scrollPane = new JScrollPane(itemTable);
         add(scrollPane, BorderLayout.CENTER);
 
-        // WEST - add item form
-        JPanel formPanel = new JPanel(new GridLayout(0, 2, 6, 8));
+        // WEST
+        JPanel formPanel = new JPanel(
+                new GridLayout(0, 2, 6, 8));
+
         formPanel.setBorder(
-                BorderFactory.createTitledBorder("New Item")
-        );
+                BorderFactory.createTitledBorder("New Item"));
 
-        JComboBox<String> typeBox = new JComboBox<>(
-                new String[]{"Book", "DVD", "Magazine"}
-        );
+        typeBox = new JComboBox<>(
+                new String[]{"Book", "DVD", "Magazine"});
 
-        JTextField idField = new JTextField(12);
-        JTextField titleField = new JTextField(12);
-        JTextField detailField = new JTextField(12);
+        idField = new JTextField(12);
+        titleField = new JTextField(12);
+        detailField = new JTextField(12);
 
         JButton addButton = new JButton("Add Item");
 
@@ -72,24 +98,31 @@ public class MainFrame extends JFrame {
         formPanel.add(new JLabel(""));
         formPanel.add(addButton);
 
-        // Wrapper stops the form stretching vertically
         JPanel westPanel = new JPanel(new BorderLayout());
         westPanel.add(formPanel, BorderLayout.NORTH);
 
         add(westPanel, BorderLayout.WEST);
 
-        // SOUTH - status and buttons
+        // SOUTH
         JPanel bottomPanel = new JPanel(new BorderLayout());
 
-        JLabel statusLabel = new JLabel("Ready");
+        statusLabel = new JLabel("Ready");
+
+        memberBox = new JComboBox<>();
+
+        for (Member member : controller.getMembers()) {
+            memberBox.addItem(
+                    member.getMemberId() + " - " + member.getName());
+        }
 
         JButton borrowButton = new JButton("Borrow");
         JButton returnButton = new JButton("Return");
 
         JPanel buttonPanel = new JPanel(
-                new FlowLayout(FlowLayout.RIGHT)
-        );
+                new FlowLayout(FlowLayout.RIGHT));
 
+        buttonPanel.add(new JLabel("Member:"));
+        buttonPanel.add(memberBox);
         buttonPanel.add(borrowButton);
         buttonPanel.add(returnButton);
 
@@ -98,10 +131,12 @@ public class MainFrame extends JFrame {
 
         add(bottomPanel, BorderLayout.SOUTH);
 
-        // Some spacing around the window
-        ((JPanel) getContentPane()).setBorder(
-                new EmptyBorder(10, 10, 10, 10)
-        );
+        // BUTTON EVENTS
+        addButton.addActionListener(e -> onAdd());
+
+        borrowButton.addActionListener(e -> onBorrow());
+
+        returnButton.addActionListener(e -> onReturn());
 
         refreshTable();
     }
@@ -110,24 +145,17 @@ public class MainFrame extends JFrame {
 
         tableModel.setRowCount(0);
 
-        for (LibraryItem item : library.getItems()) {
+        for (LibraryItem item : controller.getItems()) {
 
             String type = item.getClass().getSimpleName();
-            String detail = "";
+            String detail = controller.getItemDetail(item);
 
-            if (item instanceof Book book) {
-                detail = book.getAuthor();
+            String status = "Available";
 
-            } else if (item instanceof DVD dvd) {
-                detail = dvd.getDurationMinutes() + " min";
-
-            } else if (item instanceof Magazine magazine) {
-                detail = "Issue " + magazine.getIssueNumber();
+            if (item.isBorrowed() && item.getBorrower() != null) {
+                status = "On loan: " +
+                        item.getBorrower().getName();
             }
-
-            String status = item.isBorrowed()
-                    ? "Borrowed"
-                    : "Available";
 
             Object[] row = {
                     item.getId(),
@@ -138,6 +166,122 @@ public class MainFrame extends JFrame {
             };
 
             tableModel.addRow(row);
+        }
+    }
+
+    private void onAdd() {
+
+        try {
+            String type = (String) typeBox.getSelectedItem();
+            String id = idField.getText().trim();
+            String title = titleField.getText().trim();
+            String detail = detailField.getText().trim();
+
+            controller.addItem(type, id, title, detail);
+
+            idField.setText("");
+            titleField.setText("");
+            detailField.setText("");
+
+            refreshTable();
+            statusLabel.setText(id + " added successfully");
+
+        } catch (IllegalArgumentException e) {
+            JOptionPane.showMessageDialog(
+                    this,
+                    e.getMessage(),
+                    "Invalid Input",
+                    JOptionPane.WARNING_MESSAGE);
+        }
+    }
+
+    private void onBorrow() {
+
+        int row = itemTable.getSelectedRow();
+
+        if (row == -1) {
+            JOptionPane.showMessageDialog(
+                    this,
+                    "Please select an item first.",
+                    "No Item Selected",
+                    JOptionPane.INFORMATION_MESSAGE);
+            return;
+        }
+
+        if (memberBox.getSelectedItem() == null) {
+            JOptionPane.showMessageDialog(
+                    this,
+                    "Please select a member.",
+                    "No Member Selected",
+                    JOptionPane.INFORMATION_MESSAGE);
+            return;
+        }
+
+        String itemId = tableModel.getValueAt(row, 0).toString();
+        String selectedMember = memberBox.getSelectedItem().toString();
+        String memberId = selectedMember.split(" - ", 2)[0];
+
+        try {
+            controller.borrow(itemId, memberId);
+
+            refreshTable();
+            statusLabel.setText(
+                    itemId + " borrowed by " + memberId);
+
+        } catch (ItemNotAvailableException e) {
+            JOptionPane.showMessageDialog(
+                    this,
+                    e.getMessage(),
+                    "Borrowing Error",
+                    JOptionPane.WARNING_MESSAGE);
+
+            statusLabel.setText(
+                    "Cannot borrow: " + e.getMessage());
+
+        } catch (MemberNotFoundException e) {
+            JOptionPane.showMessageDialog(
+                    this,
+                    e.getMessage(),
+                    "Member Error",
+                    JOptionPane.WARNING_MESSAGE);
+        }
+    }
+
+    private void onReturn() {
+
+        int row = itemTable.getSelectedRow();
+
+        if (row == -1) {
+            JOptionPane.showMessageDialog(
+                    this,
+                    "Please select an item first.",
+                    "No Item Selected",
+                    JOptionPane.INFORMATION_MESSAGE);
+            return;
+        }
+
+        String itemId = tableModel.getValueAt(row, 0).toString();
+
+        try {
+            controller.giveBack(itemId);
+
+            refreshTable();
+            statusLabel.setText(
+                    itemId + " returned successfully");
+
+        } catch (ItemNotAvailableException e) {
+            JOptionPane.showMessageDialog(
+                    this,
+                    e.getMessage(),
+                    "Return Error",
+                    JOptionPane.WARNING_MESSAGE);
+
+        } catch (MemberNotFoundException e) {
+            JOptionPane.showMessageDialog(
+                    this,
+                    e.getMessage(),
+                    "Member Error",
+                    JOptionPane.WARNING_MESSAGE);
         }
     }
 }

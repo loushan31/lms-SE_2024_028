@@ -28,6 +28,10 @@ public abstract class LibraryItem implements Loanable {
         return isBorrowed;
     }
 
+    public Member getBorrower() {
+        return borrower;
+    }
+
     public void setId(String id) {
         if (id == null || id.isBlank()) {
             throw new IllegalArgumentException("ID cannot be blank");
@@ -46,11 +50,13 @@ public abstract class LibraryItem implements Loanable {
         this.isBorrowed = borrowed;
     }
 
+
     @Override
     public void loan(Member member) throws ItemNotAvailableException {
 
         if (isBorrowed) {
-            throw new ItemNotAvailableException(title + " is already on loan.");
+            throw new ItemNotAvailableException(
+                    title + " is already on loan.");
         }
 
         if (member.getBorrowedCount() >= member.getMaxBorrowLimit()) {
@@ -62,23 +68,22 @@ public abstract class LibraryItem implements Loanable {
         setBorrowed(true);
         borrower = member;
         member.incrementBorrowedCount();
-
-        System.out.println(title + " loaned to " + member.getName());
     }
+
 
     @Override
     public void returnItem() throws ItemNotAvailableException {
 
         if (!isBorrowed) {
-            throw new ItemNotAvailableException(title + " is not on loan.");
+            throw new ItemNotAvailableException(
+                    title + " is not on loan.");
         }
 
         setBorrowed(false);
         borrower.decrementBorrowedCount();
         borrower = null;
-
-        System.out.println(title + " returned.");
     }
+
 
     public abstract double calculateLateFee(int daysLate);
 
