@@ -2,6 +2,8 @@ package lms.Service;
 
 import lms.Model.*;
 import lms.exception.ItemNotAvailableException;
+import java.util.List;
+import java.util.Map;
 
 import java.util.List;
 
@@ -91,4 +93,50 @@ public class LibraryController {
 
         return "";
     }
+    public List<LibraryItem> search(String text) {
+
+        if (text == null || text.isBlank()) {
+            return library.getItems();
+        }
+
+        return library.search(text);
+    }
+
+    public String loanReport() {
+
+        StringBuilder report = new StringBuilder();
+
+        report.append("Items currently on loan:\n");
+
+        Map<String, Long> loans = library.loansPerMember();
+
+        if (loans.isEmpty()) {
+            report.append("No items currently borrowed.\n");
+        } else {
+            for (Map.Entry<String, Long> entry : loans.entrySet()) {
+                report.append(entry.getKey())
+                        .append(": ")
+                        .append(entry.getValue())
+                        .append("\n");
+            }
+        }
+
+        report.append("\nAvailable: ")
+                .append(library.availableItems().size());
+
+        report.append("\n\nBorrowed book titles:\n");
+
+        List<String> titles = library.borrowedBookTitles();
+
+        if (titles.isEmpty()) {
+            report.append("None");
+        } else {
+            for (String title : titles) {
+                report.append("- ").append(title).append("\n");
+            }
+        }
+
+        return report.toString();
+    }
+
 }
